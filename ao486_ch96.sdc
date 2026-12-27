@@ -64,3 +64,26 @@ set_false_path -from {sys_top|ascal|o_hsize* sys_top|ascal|o_vsize*}
 
 set_false_path -from {sys_top|mcp23009|flg_*}
 set_false_path -to   {sys_top|sysmem|fpga_interfaces|clocks_resets|f2h*}
+
+# ---------------------------------------------------------------------------
+# ao486 core: the exceptions of the stock ao486.sdc, with the ch96 hierarchy (sys_top under ch96_top).
+#   C0 clk_sys 90 MHz, C1 clk_uart1, C2 clk_mpu, C4 clk_vga, C5 clk_uart2
+# As in stock, clk_sys is unrelated to the other four.
+# ---------------------------------------------------------------------------
+set aopll {sys_top|emu|pll|pll_inst|altera_pll_i|cyclonev_pll}
+set clk_sys [get_clocks "$aopll|counter[0].output_counter|divclk"]
+foreach c {1 2 4 5} {
+	set clk_x [get_clocks "$aopll|counter[$c].output_counter|divclk"]
+	set_false_path -from $clk_sys -to $clk_x
+	set_false_path -from $clk_x   -to $clk_sys
+}
+
+set_multicycle_path -from [get_registers {*|emu:emu|reset*}] -setup 2
+set_multicycle_path -from [get_registers {*|emu:emu|reset*}] -hold 1
+
+# clk_sys is 15, 30, 56.25 or 90 MHz (OSD "CPU Clock"). 90 MHz, the default, is beyond the slow-corner limit of the stock
+# core as well (-5.9 ns on the DE10 project with Quartus 17.1), and it works on real chips. The fitter works for 90 MHz; the timing report then checks the fastest
+# speed that can be guaranteed, 56.25 MHz, so that a real regression still shows.
+if {![string equal "quartus_fit" $::TimeQuestInfo(nameofexecutable)]} {
+	set_max_delay -from $clk_sys -to $clk_sys 17.777
+}
